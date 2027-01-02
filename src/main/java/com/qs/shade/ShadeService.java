@@ -96,6 +96,8 @@ public class ShadeService extends AccessibilityService {
     d = getResources().getDisplayMetrics().density;
     W = getResources().getDisplayMetrics().widthPixels; H = getResources().getDisplayMetrics().heightPixels;
     wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+    typeface = null; String font = new String[]{"pixel", "oneui", "ios"}[sp().getInt("style", 0)];
+    for (String ext : new String[]{".ttf", ".otf"}) try { typeface = Typeface.createFromAsset(getAssets(), font + ext); break; } catch (Exception ignored) {}
     theme();
     oneColors();
     build();
@@ -142,7 +144,26 @@ public class ShadeService extends AccessibilityService {
   List<String> order() {
     return new ArrayList<>(Arrays.asList(sp().getString("order", "wifi,bt,torch,data,plane,rotate,spot,loc,cast,wallet,dnd,batt,alarm,dark").split(",")));
   }
-  String[] spec(String id) { for (String[] s : T) if (s[0].equals(id)) return s; return null; }
+  void openApp() { go(0); startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+  void pickApp(FrameLayout host, java.util.function.Consumer<String> chosen) {
+    ScrollView list = new ScrollView(this); list.setBackground(bg(0xF51C1C1E, 28)); list.setClickable(true);
+    LinearLayout body = new LinearLayout(this); body.setOrientation(1); body.setPadding(dp(16), dp(40), dp(16), dp(40)); list.addView(body);
+    TextView cancel = text("Cancelar", 15); cancel.setTextColor(-1); cancel.setPadding(0, 0, 0, dp(12)); cancel.setOnClickListener(v -> host.removeView(list)); body.addView(cancel);
+    List<android.content.pm.ResolveInfo> apps = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+    Collections.sort(apps, new android.content.pm.ResolveInfo.DisplayNameComparator(getPackageManager()));
+    for (android.content.pm.ResolveInfo app : apps) {
+      TextView t = text(app.loadLabel(getPackageManager()).toString(), 16); t.setTextColor(-1); t.setPadding(0, dp(12), 0, dp(12));
+      t.setOnClickListener(v -> { host.removeView(list); chosen.accept("app_" + app.activityInfo.packageName); }); body.addView(t);
+    }
+    host.addView(list, -1, -1);
+  }
+  String[] spec(String id) {
+    if (id.startsWith("app_")) {
+      String name = id.substring(4);
+      try { name = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(name, 0)).toString(); } catch (Exception e) { return null; }
+      return new String[]{id, name, "M4 4h16v16H4z", "0", "0", "1", ""};
+    }
+    for (String[] s : T) if (s[0].equals(id)) return s; return null; }
   // quita el color de fondo dominante y deja solo la forma del dibujo
   static Bitmap silhouette(Bitmap src) {
     int w = src.getWidth(), h = src.getHeight(); int[] px = new int[w * h]; src.getPixels(px, 0, w, 0, 0, w, h);
@@ -182,6 +203,9 @@ public class ShadeService extends AccessibilityService {
   // glifos rellenos de iOS
   static String iosIcon(String id) {
     switch (id) {
+      case "data": return "M3 16h3v4H3zM8 13h3v7H8zM13 9h3v11h-3zM18 5h3v15h-3z";
+      case "spot": return "M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM12 6a6 6 0 0 0-4 10.500l1-1.200a4.500 4.500 0 1 1 6 0l1 1.200A6 6 0 0 0 12 6zM12 2a10 10 0 0 0-7 17l1-1.100a8.500 8.500 0 1 1 12 0l1 1.100A10 10 0 0 0 12 2z";
+      case "batt": return "M3 8h16v8H3zM20 10h2v4h-2z";
       case "dnd": return "M13 2a10 10 0 1 0 9 13A9 9 0 0 1 13 2z";
       case "sound": return "M12 2c-4 0-6 3-6 7v5l-2 3h16l-2-3V9c0-4-2-7-6-7zM9.500 19h5L12 22z";
       case "rotate": return "M8 11V9a4 4 0 0 1 8 0v2h1v7H7v-7zm2 0h4V9a2 2 0 0 0-4 0zM12 1a11 11 0 0 1 11 11h-2A9 9 0 0 0 12 3zM12 23A11 11 0 0 1 1 12h2a9 9 0 0 0 9 9z";
@@ -196,6 +220,10 @@ public class ShadeService extends AccessibilityService {
         Paint q = new Paint(3); q.setColor((int) getTag());
         q.setStyle(Paint.Style.FILL_AND_STROKE); q.setStrokeWidth(.7f); q.setStrokeJoin(Paint.Join.ROUND); q.setStrokeCap(Paint.Cap.ROUND);
         q.setColorFilter(bm != null && tint ? new PorterDuffColorFilter((int) getTag(), PorterDuff.Mode.SRC_IN) : null);
+        if (s[0].startsWith("app_")) {
+          try { android.graphics.drawable.Drawable app = getPackageManager().getApplicationIcon(s[0].substring(4)); app.setBounds(0, 0, getWidth(), getHeight()); app.draw(c); } catch (Exception ignored) {}
+          return;
+        }
         int look = sp().getInt("style", 0);
         String solid = look == 2 ? iosIcon(s[0]) : null;
         String line = look == 1 || (look == 2 && solid == null && !"wifi,plane,torch,alarm,loc".contains(s[0])) ? oneIcon(s[0]) : null;
@@ -220,21 +248,40 @@ public class ShadeService extends AccessibilityService {
   }
 
   GradientDrawable bg(int color, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(r)); return g; }
-  TextView text(String s, float sp) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(TXT); return t; }
+  TextView text(String s, float sp) { TextView t = new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(TXT); if (typeface != null) t.setTypeface(typeface); return t; }
   void put(View v, float x, float y, float w, float h) {
     FrameLayout.LayoutParams l = new FrameLayout.LayoutParams(w < 0 ? -1 : dp(w), h < 0 ? -2 : dp(h));
     l.leftMargin = dp(x); l.topMargin = dp(y); if (w < 0) l.rightMargin = dp(x); page.addView(v, l);
   }
 
-  OneUi one; int forced;
+  OneUi one; int forced; Typeface typeface;
+  class Springy extends ScrollView {
+    float lastY, pull; boolean touching;
+    Springy() { super(ShadeService.this); setOverScrollMode(View.OVER_SCROLL_NEVER); }
+    void back() { pull = 0; getChildAt(0).animate().translationY(0).setDuration(380).setInterpolator(new OvershootInterpolator(2)); }
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+      if (e.getAction() == 0 && (canScrollVertically(1) || canScrollVertically(-1))) getParent().requestDisallowInterceptTouchEvent(true);
+      return super.onInterceptTouchEvent(e);
+    }
+    public boolean dispatchTouchEvent(MotionEvent e) {
+      if (e.getAction() == 0) { touching = true; lastY = e.getRawY(); }
+      if (e.getAction() == 2) {
+        float dy = e.getRawY() - lastY; lastY = e.getRawY();
+        if ((dy > 0 && !canScrollVertically(-1)) || (dy < 0 && !canScrollVertically(1))) { pull += dy; getChildAt(0).setTranslationY(pull * .2f); }
+        else if (pull != 0) back();
+      }
+      if (e.getAction() == 1 || e.getAction() == 3) { touching = false; if (pull != 0) back(); }
+      return super.dispatchTouchEvent(e);
+    }
+    protected void onScrollChanged(int x, int y, int ox, int oy) {
+      super.onScrollChanged(x, y, ox, oy);
+      if (touching || Math.abs(y - oy) < dp(4) || (y > oy ? canScrollVertically(1) : canScrollVertically(-1))) return;
+      getChildAt(0).animate().translationY(Math.max(-dp(26), Math.min(dp(26), oy - y))).setDuration(90).withEndAction(this::back);
+    }
+  }
   void makeNotes() {
     notes = new LinearLayout(this); notes.setOrientation(1);
-    noteScroll = new ScrollView(this) {
-      public boolean onInterceptTouchEvent(MotionEvent e) {
-        if (e.getAction() == 0 && (canScrollVertically(1) || canScrollVertically(-1))) getParent().requestDisallowInterceptTouchEvent(true);
-        return super.onInterceptTouchEvent(e);
-      }
-    };
+    noteScroll = new Springy();
     noteScroll.addView(notes); noteScroll.setVerticalScrollBarEnabled(false);
     noteScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> updateShelf());
     notes.addOnLayoutChangeListener((v, a1, a2, a3, a4, a5, a6, a7, a8) -> v.post(this::updateShelf));
@@ -327,7 +374,7 @@ public class ShadeService extends AccessibilityService {
     LinearLayout bt = new LinearLayout(this); bt.setGravity(Gravity.CENTER_VERTICAL);
     toast = text("", 13); toast.setPadding(dp(16), 0, 0, 0); toast.setGravity(16); toast.setBackground(bg(OFF, 20)); toast.setAlpha(0);
     bt.addView(toast, new LinearLayout.LayoutParams(0, dp(36), 1));
-        bt.addView(round(1, OFF, TXT, v -> open("SETTINGS")));
+        bt.addView(round(1, OFF, TXT, v -> openApp()));
     bt.addView(round(2, ON, -1, v -> { go(0); performGlobalAction(GLOBAL_ACTION_POWER_DIALOG); }));
     bottom = bt; put(bottom, 16, H / d - 48, -1, 40);
     editBtn = round(0, 0, TXT, v -> edit()); put(editBtn, W / d - 56, 548, 40, 40);
@@ -378,12 +425,15 @@ public class ShadeService extends AccessibilityService {
       return true;
     }
     if (one != null && startP == 1 && e.getRawY() - downY > dp(30)) { if (anim == null || !anim.isRunning()) go(2); dragging = false; return true; }
+    if (e.getAction() == 2) { float over = startP + (e.getRawY() - downY) / dp(220) - (ios() ? 1 : 2); root.setPivotY(0); root.setScaleY(1 + Math.max(0, Math.min(1.5f, over)) * .035f); }
     if (e.getAction() == 2) set(Math.max(0, Math.min(2, startP + (e.getRawY() - downY) / dp(220))));
     if ((e.getAction() == 1) && ios() && Math.abs(dx) > dp(60) && Math.abs(dx) > Math.abs(e.getRawY() - downY)) {
       dragging = false; one.notesMode(dx > 0); if (p < 1) go(1); else set(1); return true;
     }
     if (e.getAction() == 1 || e.getAction() == 3) {
-      dragging = false; vel.computeCurrentVelocity(1000); float v = vel.getYVelocity();
+      dragging = false; if (root.getScaleY() != 1) root.animate().scaleY(1).setDuration(420).setInterpolator(new OvershootInterpolator(4));
+      else if (e.getRawY() > downY && !ios()) { root.setPivotY(0); root.animate().scaleY(1.022f).setDuration(170).withEndAction(() -> root.animate().scaleY(1).setDuration(300).setInterpolator(new OvershootInterpolator(4))); }
+      vel.computeCurrentVelocity(1000); float v = vel.getYVelocity();
       go(startP == 0 && v > dp(900) ? 2 : v > dp(500) ? (int) Math.min(2, Math.floor(p) + 1) : v < -dp(500) ? (int) Math.max(0, Math.ceil(p) - 1) : Math.round(p));
     }
     return true;
@@ -579,7 +629,7 @@ public class ShadeService extends AccessibilityService {
     try { app = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(app, 0)).toString(); } catch (Exception ignored) {}
     TextView from = text(app, 12), head = text(title.toString(), 14), msg = text(body == null ? "" : body.toString(), 14);
     for (TextView x : new TextView[]{from, head, msg}) { x.setTextColor(ink); x.setEllipsize(TextUtils.TruncateAt.END); words.addView(x); }
-    head.setTypeface(null, Typeface.BOLD);
+    head.setTypeface(typeface, Typeface.BOLD);
     String key = n.getKey(); boolean open = opened.contains(key);
     boolean longText = body != null && (body.length() > 70 || body.toString().contains("\n")) || title.length() > 34;
     from.setMaxLines(1); head.setMaxLines(open ? 4 : 1); msg.setMaxLines(open ? 30 : 2);
@@ -598,7 +648,7 @@ public class ShadeService extends AccessibilityService {
       words.addView(bar, -1, dp(22));
     }
     if (chip != null) {
-      TextView more = text(chip, 12); more.setTextColor(ink); more.setTypeface(null, Typeface.BOLD); more.setPadding(0, dp(6), dp(12), dp(2));
+      TextView more = text(chip, 12); more.setTextColor(ink); more.setTypeface(typeface, Typeface.BOLD); more.setPadding(0, dp(6), dp(12), dp(2));
       more.setOnClickListener(v -> { if (!opened.remove(gk)) opened.add(gk); refresh(); });
       words.addView(more, -2, -2);
     }
@@ -670,6 +720,7 @@ public class ShadeService extends AccessibilityService {
     TextView del = option("Quitar", v -> { if (sel != null) { bounce = null; on.remove(sel); sel = null; fill(on); } });
     del.setTextColor(-1); del.setBackground(bg(ON, 20)); del.setAlpha(sel == null ? .5f : 1); top.addView(del); l.addView(top);
     l.addView(text("Editar recuadros", 26));
+    l.addView(option("＋ Añadir una app", v -> pickApp(root, id -> { if (!on.contains(id)) on.add(id); fill(on); })));
     l.addView(text("Selecciona los recuadros para reordenarlos y cambiar su tamaño", 13));
 
     FrameLayout box = new FrameLayout(this); GradientDrawable border = bg(0, 28); border.setStroke(dp(2), ON); box.setBackground(border);
@@ -842,6 +893,7 @@ public class ShadeService extends AccessibilityService {
   }
 
   void toggle(Tile t) {
+    if (t.id.startsWith("app_")) { go(0); Intent run = getPackageManager().getLaunchIntentForPackage(t.id.substring(4)); if (run != null) startActivity(run.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
     boolean on = isOn(t.id);
     try {
       switch (t.id) {
@@ -911,11 +963,12 @@ public class ShadeService extends AccessibilityService {
       } else if (animate && was != null && was == on) return;
       was = on;
       if (ios()) {
-        int tone = id.equals("data") ? 0xFF30D158 : id.equals("plane") ? 0xFFFF9F0A : id.equals("wifi") || id.equals("bt") || id.equals("cast") ? 0xFF0A84FF : -1;
-        if (span == 1 && on) back.setColor(tone); else { back.setOrientation(GradientDrawable.Orientation.TL_BR); back.setColors(new int[]{0x55FFFFFF, 0x18FFFFFF, 0x30FFFFFF}); }
+        int own = id.equals("data") || id.equals("spot") ? 0xFF30D158 : id.equals("plane") ? 0xFFFF9F0A : id.equals("rotate") || id.equals("sound") ? 0xFFFF453A : id.equals("dnd") ? 0xFF5E5CE6 : id.equals("dark") ? 0xFF1C1C1E : 0xFF0A84FF;
+        int face2 = sp().getInt("i_on", -1), mark = sp().getInt("i_acc", own);
+        if (span == 1 && on) back.setColor(face2); else { back.setOrientation(GradientDrawable.Orientation.TL_BR); back.setColors(new int[]{0x55FFFFFF, 0x18FFFFFF, 0x30FFFFFF}); }
         back.setCornerRadius(dp(40)); back.setStroke(dp(1), 0x66FFFFFF);
-        chip.setCornerRadius(dp(40)); chip.setColor(on ? tone : 0x38FFFFFF);
-        icon.setTag(on && tone == -1 ? 0xFFFF453A : -1); icon.invalidate(); return;
+        chip.setCornerRadius(dp(40)); chip.setColor(on ? face2 : 0x38FFFFFF);
+        icon.setTag(on ? mark : -1); icon.invalidate(); return;
       }
       if (one != null) {
         back.setColor(span == 1 && on ? -1 : 0x40FFFFFF); back.setCornerRadius(dp(40)); chip.setCornerRadius(dp(40));

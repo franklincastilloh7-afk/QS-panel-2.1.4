@@ -76,11 +76,19 @@ public class MainActivity extends Activity {
     String section = sp().getInt("style", 0) >= 1 && (name.equals("Apariencia") || name.equals("Tamaños") || name.equals("Animaciones")) ? "One " + name : name;
     switch (section) {
       case "One Apariencia":
-        section("Apariencia de One UI");
+        boolean apple = sp().getInt("style", 0) == 2;
+        section("Apariencia de " + (apple ? "iOS" : "One UI"));
         card.addView(segment((base() + "_mode"), 0, v -> { put((base() + "_mode"), v); show(screen); }, "Claro", "Oscuro"), lp(-1, dp(44), 0, 10));
         boolean night = sp().getInt((base() + "_mode"), 0) == 1; String mode = night ? base() + "d" : base();
-        tint("Color del fondo", mode + "_bg", night ? 0xFF0E1418 : 0xFF205068); tint("Fondo de los controles", mode + "_tog", night ? 0x2AFFFFFF : 0x40FFFFFF); tint("Icono activo", (base() + "_acc"), 0xFF1B6FB0);
-        slider("Opacidad del panel (%)", (base() + "_alpha"), 55, 20, 100); slider("Radio del reproductor (dp)", (base() + "_radius"), 32, 8, 40);
+        tint("Color del fondo", mode + "_bg", night ? 0xFF0E1418 : 0xFF205068);
+        if (apple) { tint("Fondo de controles activos", "i_on", -1); tint("Icono activo", "i_acc", 0xFF0A84FF); }
+        else { tint("Fondo de los controles", mode + "_tog", night ? 0x2AFFFFFF : 0x40FFFFFF); tint("Icono activo", base() + "_acc", 0xFF1B6FB0); }
+        button("↺ Restaurar colores", v -> {
+          SharedPreferences.Editor ed = sp().edit().remove(mode + "_bg").remove(mode + "_tog").remove(base() + "_acc");
+          if (apple) ed.remove("i_on"); ed.apply(); apply(); show(screen);
+        });
+        slider("Opacidad del panel (%)", (base() + "_alpha"), 55, 20, 100);
+        if (apple) slider("Radio de sliders (dp)", "i_slr", 24, 6, 32); else slider("Radio del reproductor (dp)", (base() + "_radius"), 32, 8, 40);
         if (sp().getInt("style", 0) == 1) {
         section("Botones del panel plegado (máximo 6)");
         java.util.List<String> quick = new java.util.ArrayList<>(java.util.Arrays.asList(sp().getString((base() + "_quick"), "wifi,bt,sound,rotate,plane,torch").split(",")));
@@ -93,8 +101,9 @@ public class MainActivity extends Activity {
         break;
       case "One Tamaños":
         section("Tamaños de One UI");
-        slider("Escala del desplegado (%)", (base() + "_scale"), 100, 80, 100); slider("Ancho del brillo plegado (%)", (base() + "_len1"), 100, 60, 100);
-        slider("Grosor del brillo plegado (dp)", (base() + "_thick1"), 46, 32, 64); slider("Tamaño de los iconos (dp)", (base() + "_size"), 24, 18, 34);
+        slider("Escala del desplegado (%)", (base() + "_scale"), 100, 80, 100); if (sp().getInt("style", 0) == 1) { slider("Ancho del brillo plegado (%)", (base() + "_len1"), 100, 60, 100);
+        slider("Grosor del brillo plegado (dp)", (base() + "_thick1"), 46, 32, 64); }
+        slider("Tamaño de los iconos (dp)", (base() + "_size"), 24, 18, 34);
         break;
       case "One Animaciones":
         section("Animación del desplegado");
@@ -130,7 +139,7 @@ public class MainActivity extends Activity {
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 4.1\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 4.2\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
     }
   }
 
@@ -195,7 +204,7 @@ public class MainActivity extends Activity {
     nav(I_PAL, "Apariencia", v -> show("Apariencia"));
     nav(I_TUNE, "Tamaños", v -> show("Tamaños"));
     nav(I_GRID, "Iconos", v -> show("Iconos"));
-    nav(I_STAR, "Animaciones", v -> show("Animaciones"));
+    if (sp().getInt("style", 0) != 2) nav(I_STAR, "Animaciones", v -> show("Animaciones"));
     section("Información");
     nav(I_INFO, "Acerca de", v -> show("Acerca de"));
   }
@@ -309,7 +318,10 @@ public class MainActivity extends Activity {
   }
 
   void tint(String title, String key, int def) {
-    TextView t = text("●  " + title, 17, INK); t.setPadding(dp(6), dp(14), 0, 0); t.setOnClickListener(v -> pick(key, sp().getInt(key, def))); card.addView(t);
+    LinearLayout r = new LinearLayout(this); r.setGravity(16); r.setPadding(dp(6), dp(12), dp(6), dp(6));
+    r.addView(text(title, 16, INK), new LinearLayout.LayoutParams(0, -2, 1));
+    View dot = new View(this); GradientDrawable g = bg(sp().getInt(key, def), 16); g.setStroke(dp(1), SUB); dot.setBackground(g); r.addView(dot, dp(30), dp(30));
+    r.setOnClickListener(v -> pick(key, sp().getInt(key, def))); press(r); card.addView(r);
   }
   String pre() { return sp().getInt("style", 0) >= 1 ? "ic" + sp().getInt("style", 0) + "_" : "ic_"; }
   void icons() {

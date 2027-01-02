@@ -21,7 +21,7 @@ class OneUi {
   TextView title, artist; ImageView art; FrameLayout play; View playIcon; MediaController player;
 
   static final String BASE = "wifi:1:1,bt:1:1,media:2:3,loc:2:1,cast:2:1,plane:1:1,torch:1:1,vol:1:2,bri:1:2,record:1:1,dnd:1:1,spot:2:1,sound:1:1,dark:1:1,data:2:1,batt:2:1";
-  static final String IOS = "conn:2:2,media:2:2,rotate:1:1,sound:1:1,bri:1:2,vol:1:2,dnd:2:1,cast:2:1,torch:1:1,alarm:1:1,record:1:1,shot:1:1";
+  static final String IOS = "wifi:1:1,data:1:1,spot:1:1,bt:1:1,media:4:1,plane:1:1,cast:1:1,bri:1:2,vol:1:2,rotate:1:1,sound:1:1,dnd:2:1,shot:2:1,batt:1:1,record:1:1,torch:1:1,dark:1:1,alarm:1:1,song:1:1,assist:1:1,lock:1:1";
   int n(String key, int def) { return s.sp().getInt(s.b() + "_" + key, def); }
   OneUi(ShadeService s) {
     this.s = s; ios = s.sp().getInt("style", 0) == 2; wide = s.W / s.d; fit = n("scale", 100) / 100f;
@@ -42,7 +42,9 @@ class OneUi {
     place(full, scroll, 0, 104, wide, s.H / s.d - 108);
     full.setPivotX(s.W / 2f); full.setPivotY(0);
     layout();
-    grid.setMinimumHeight(s.H);
+    scroll.setFillViewport(true); scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    scroll.setOutlineProvider(new ViewOutlineProvider() { public void getOutline(View v, Outline o) { o.setRoundRect(s.dp(12), 0, v.getWidth() - s.dp(12), v.getHeight(), s.dp(33)); } });
+    scroll.setClipToOutline(true);
     grid.setOnLongClickListener(v -> { if (!editing) edit(true); return true; });
     if (ios) quick.removeAllViews();
     s.noteBox.setBackground(null);
@@ -50,7 +52,8 @@ class OneUi {
     font(s.page);
   }
   // fuente propia del panel, si existe assets/oneui.ttf u oneui.otf
-  void font(View v) {
+  void font(View v) {}
+  void oldFont(View v) {
     Typeface f = null;
     for (String name : new String[]{"oneui.ttf", "oneui.otf"}) try { f = Typeface.createFromAsset(s.getAssets(), name); break; } catch (Exception ignored) {}
     if (f != null) apply(v, f);
@@ -152,26 +155,49 @@ class OneUi {
   void header(FrameLayout to, boolean expanded) {
     if (ios) {
       if (!expanded) return;
-      TextView plus = s.text("+", 26); plus.setGravity(17); plus.setOnClickListener(v -> edit(!editing)); place(to, plus, 16, 40, 40, 40);
-      icon(to, 2, wide - 52, 42, v -> { s.go(0); s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); });
+      glassButton(to, null, 16, v -> edit(!editing));
+      glassButton(to, ShadeService.UI[1], wide - 104, v -> s.openApp());
+      glassButton(to, ShadeService.UI[2], wide - 56, v -> { s.go(0); s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); });
       return;
     }
     float y = 44;
     TextView c = s.text("", 20); c.setSingleLine(); clocks.add(c); place(to, c, 20, y + 4, wide - 156, -1);
     float x = wide - 46;
-    icon(to, 1, x, y, v -> s.open("SETTINGS"));
+    icon(to, 1, x, y, v -> s.openApp());
     if (expanded) {
       icon(to, 2, x - 40, y, v -> { s.go(0); s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); });
       icon(to, 0, x - 80, y, v -> edit(!editing));
     }
   }
   // operador a la izquierda; datos, cobertura y batería a la derecha
+  void glassButton(FrameLayout to, String[] icon, float x, View.OnClickListener c) {
+    FrameLayout f = new FrameLayout(s); f.setBackground(s.bg(0x38FFFFFF, 20)); f.setOnClickListener(c);
+    if (icon == null) { TextView t = s.text("+", 22); t.setGravity(17); t.setIncludeFontPadding(false); f.addView(t, -1, -1); }
+    else f.addView(s.iconView(icon, -1), new FrameLayout.LayoutParams(s.dp(20), s.dp(20), 17));
+    place(to, f, x, 12, 40, 40);
+  }
   void status() {
     View v = new View(s) {
       final Paint q = new Paint(1);
       protected void onDraw(Canvas c) {
         android.telephony.TelephonyManager tm = (android.telephony.TelephonyManager) s.getSystemService(ShadeService.TELEPHONY_SERVICE);
         float W = getWidth(), d = s.d; q.setColor(-1); q.setTextSize(13 * d); q.setTextAlign(Paint.Align.LEFT);
+        if (ios) {
+          int bars = 0; try { if (android.os.Build.VERSION.SDK_INT >= 28) bars = tm.getSignalStrength().getLevel(); } catch (Exception ignored) {}
+          for (int i = 0; i < 4; i++) { q.setAlpha(i < bars ? 255 : 80); c.drawRoundRect((20 + i * 5) * d, (14 - i * 3) * d, (23 + i * 5) * d, 18 * d, d, d, q); }
+          q.setAlpha(255); String net = tm.getNetworkOperatorName() + (Settings.Global.getInt(s.getContentResolver(), "mobile_data", 0) == 1 ? "  ↑↓" : "");
+          c.drawText(net, 46 * d, 18 * d, q);
+          if (((android.net.wifi.WifiManager) s.getApplicationContext().getSystemService(ShadeService.WIFI_SERVICE)).isWifiEnabled()) {
+            float wx = 56 * d + q.measureText(net);
+            q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(2 * d); q.setStrokeCap(Paint.Cap.ROUND);
+            c.drawArc(wx - 9 * d, 7 * d, wx + 9 * d, 25 * d, 228, 84, false, q); c.drawArc(wx - 5 * d, 11 * d, wx + 5 * d, 21 * d, 228, 84, false, q);
+            q.setStyle(Paint.Style.FILL); c.drawCircle(wx, 16.5f * d, 1.6f * d, q);
+          }
+          int pct = ((android.os.BatteryManager) s.getSystemService(ShadeService.BATTERY_SERVICE)).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+          q.setAlpha(90); c.drawRoundRect(W - 50 * d, 5 * d, W - 22 * d, 19 * d, 4 * d, 4 * d, q);
+          q.setAlpha(255); c.drawRoundRect(W - 50 * d, 5 * d, W - (50 - 28 * pct / 100f) * d, 19 * d, 4 * d, 4 * d, q); c.drawRoundRect(W - 21 * d, 9 * d, W - 19 * d, 15 * d, d, d, q);
+          q.setTextAlign(Paint.Align.RIGHT); c.drawText(pct + "%", W - 55 * d, 17 * d, q); return;
+        }
         c.drawText(tm.getNetworkOperatorName(), 20 * d, 17 * d, q);
         int level = 0;
         try { if (android.os.Build.VERSION.SDK_INT >= 28) level = tm.getSignalStrength().getLevel(); } catch (Exception ignored) {}
@@ -184,7 +210,7 @@ class OneUi {
         c.drawText("" + bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY), W - 38 * d, 16.5f * d, q); q.setFakeBoldText(false);
       }
     };
-    heads.add(v); place(s.page, v, 0, 10, wide, 24);
+    heads.add(v); place(s.page, v, 0, ios ? 64 : 10, wide, 24);
   }
   void icon(FrameLayout to, int which, float x, float y, View.OnClickListener c) {
     FrameLayout f = new FrameLayout(s); f.setOnClickListener(c);
@@ -194,7 +220,7 @@ class OneUi {
     View v = new View(s) {
       final Paint q = new Paint(1); float held = -1;
       protected void onDraw(Canvas c) {
-        float W = getWidth(), H = getHeight(), r = Math.min(W, H) * (ios ? .34f : .5f), f = held >= 0 ? held : level(volume);
+        float W = getWidth(), H = getHeight(), r = ios ? s.dp(n("slr", 24)) : Math.min(W, H) / 2, f = held >= 0 ? held : level(volume);
         Path clip = new Path(); clip.addRoundRect(0, 0, W, H, r, r, Path.Direction.CW); c.clipPath(clip);
         c.drawColor(0x40FFFFFF); q.setColor(0xF2FFFFFF);
         if (f > 0) { if (vertical) c.drawRoundRect(0, H * (1 - f), W, Math.max(H, H * (1 - f) + 2 * r), r, r, q); else c.drawRoundRect(Math.min(0, W * f - 2 * r), 0, W * f, H, r, r, q); }
@@ -211,14 +237,7 @@ class OneUi {
         float f = Math.max(0, Math.min(1, vertical ? 1 - e.getY() / getHeight() : e.getX() / getWidth()));
         held = e.getAction() == 1 || e.getAction() == 3 ? -1 : f;
         if (volume) {
-          try {
-            MediaController.PlaybackInfo info = player == null ? null : player.getPlaybackInfo();
-            if (info != null && info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) player.setVolumeTo(Math.round(f * info.getMaxVolume()), 0);
-            else {
-              AudioManager am = (AudioManager) s.getSystemService(ShadeService.AUDIO_SERVICE);
-              am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(f * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0);
-            }
-          } catch (Exception ignored) {}
+          setVolume(f);
         } else {
           if (e.getAction() == 0 && !s.can()) return false;
           if (Settings.System.canWrite(s)) Settings.System.putInt(s.getContentResolver(), "screen_brightness", Math.max(1, Math.round(f * 255)));
@@ -228,6 +247,16 @@ class OneUi {
       }
     };
     sliders.add(v); place(to, v, x, y, w, h);
+  }
+  void setVolume(float f) {
+    try {
+      MediaController.PlaybackInfo info = player == null ? null : player.getPlaybackInfo();
+      if (info != null && info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) player.setVolumeTo(Math.round(f * info.getMaxVolume()), 0);
+      else {
+        AudioManager am = (AudioManager) s.getSystemService(ShadeService.AUDIO_SERVICE);
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(f * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0);
+      }
+    } catch (Exception ignored) {}
   }
   float level(boolean volume) {
     if (!volume) return Settings.System.getInt(s.getContentResolver(), "screen_brightness", 128) / 255f;
@@ -263,7 +292,7 @@ class OneUi {
   void expand() {
     if (player == null) return;
     big = new FrameLayout(s); big.setBackgroundColor(0xB0000000); full.addView(big, -1, -1);
-    FrameLayout panel = new FrameLayout(s); panel.setBackground(s.bg(0x40FFFFFF, 40));
+    FrameLayout panel = new FrameLayout(s); panel.setBackground(s.bg(0x40FFFFFF, 40)); ((android.graphics.drawable.GradientDrawable) panel.getBackground()).setStroke(s.dp(1), 0x66FFFFFF);
     float w = wide - 48; ImageView cover = new ImageView(s); cover.setImageDrawable(art.getDrawable()); cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
     cover.setBackground(s.bg(0x30FFFFFF, 24)); cover.setClipToOutline(true); place(panel, cover, 24, 24, w - 48, w - 48);
     TextView name = s.text(title.getText() + "\n" + artist.getText(), 15); name.setMaxLines(2); place(panel, name, 24, w - 12, w - 48, -1);
@@ -276,7 +305,10 @@ class OneUi {
     }
     pill(panel, false, true, 24, w + 136, w - 48, 36);
     place(big, panel, 24, 60, w, w + 196);
-    big.setOnClickListener(v -> full.removeView(big));
+    big.setOnClickListener(v -> {
+      FrameLayout closing = big; panel.animate().scaleX(.45f).scaleY(.45f).setDuration(260).setInterpolator(new android.view.animation.AccelerateInterpolator());
+      closing.animate().alpha(0).setDuration(260).withEndAction(() -> full.removeView(closing));
+    });
     panel.setOnClickListener(v -> {});
     big.setAlpha(0); big.animate().alpha(1).setDuration(220);
     panel.setScaleX(.45f); panel.setScaleY(.45f); panel.setPivotX(s.dp(w)); panel.setPivotY(0);
