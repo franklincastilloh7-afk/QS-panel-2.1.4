@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.1.4' }
 android {
   namespace 'com.qs.shade'
   compileSdk 33
-  defaultConfig { applicationId 'com.qs.shade'; minSdk 26; targetSdk 28; versionCode 18; versionName '4.1' }
+  defaultConfig { applicationId 'com.qs.shade'; minSdk 26; targetSdk 28; versionCode 19; versionName '4.2' }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies { implementation 'androidx.core:core:1.9.0' }
